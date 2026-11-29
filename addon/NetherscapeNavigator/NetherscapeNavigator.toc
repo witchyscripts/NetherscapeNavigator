@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: |cff7b5cffNetherscape|r Navigator
+## Notes: Your live map, quests and townsfolk on a web page on your second screen. Draws a thin colour strip along the top-left edge for its Linux companion to read.
+## Version: 0.3.0
+## OptionalDeps: Questie
+## IconTexture: Interface\AddOns\NetherscapeNavigator\icon.png
+## SavedVariables: NetherscapeNavigatorDB
+
+NetherscapeNavigator.lua

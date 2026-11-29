@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Netherscape Navigator</title>
+<link rel="icon" href="/favicon.png">
+<style>
+  :root { --bg:#111214; --panel:#1b1d21; --text:#e8e6e1; --muted:#8a8d93; --accent:#f5c542; --bad:#e5534b; --good:#57ab5a; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font: 15px/1.4 system-ui, sans-serif; }
+  body { display:flex; flex-direction:column; }
+  header { display:flex; align-items:baseline; gap:12px; padding:12px 16px; background:var(--panel); }
+  #zone { font-size:22px; font-weight:600; }
+  #coords { font-variant-numeric: tabular-nums; color:var(--accent); font-size:18px; }
+  #status { margin-left:auto; color:var(--muted); font-size:13px; }
+  #status.bad { color:var(--bad); }
+  main { flex:0 0 62vh; min-height:0; padding:8px 8px 0; }
+  #wrap { position:relative; width:100%; height:100%; border-radius:6px; overflow:hidden; background:#0d1b24; }
+  #map { position:absolute; inset:0; width:100%; height:100%; cursor:grab; touch-action:none; }
+  #map.dragging { cursor:grabbing; }
+  #controls { position:absolute; top:8px; right:8px; display:flex; gap:6px; }
+  #controls button { font:inherit; font-size:13px; color:var(--text); background:rgba(20,22,26,.85);
+    border:1px solid #3a3d44; border-radius:6px; padding:5px 10px; cursor:pointer; }
+  #controls button:hover { background:#2a2d33; }
+  #controls button.on { border-color:var(--accent); color:var(--accent); }
+  #tfpanel { position:absolute; top:44px; right:8px; background:rgba(20,22,26,.95); border:1px solid #3a3d44;
+    border-radius:8px; padding:8px 10px; display:none; min-width:210px; font-size:14px; }
+  #tfpanel.open { display:block; }
+  #tfpanel label { display:flex; align-items:center; gap:8px; padding:3px 0; cursor:pointer; white-space:nowrap; }
+  #tfpanel .ico { width:20px; height:20px; image-rendering:auto; }
+  #tfpanel .note { color:var(--muted); font-size:12px; margin-top:6px; max-width:220px; white-space:normal; }
+  #tfpanel .row { display:flex; gap:10px; margin-top:6px; font-size:12px; }
+  #tfpanel .row a { color:var(--accent); cursor:pointer; }
+  #hint { position:absolute; left:10px; bottom:8px; font-size:12px; color:rgba(232,230,225,.55);
+    pointer-events:none; text-shadow:0 1px 2px #000; }
+  #tip { position:absolute; pointer-events:none; background:rgba(0,0,0,.85); color:#fff; font-size:13px;
+    padding:4px 8px; border-radius:4px; white-space:nowrap; display:none; transform:translate(-50%, -130%); }
+  #quests { flex:1; overflow:auto; padding:4px 16px 24px; min-height:0; }
+  #quests h2 { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted);
+    margin:18px 0 6px; font-weight:600; }
+  .q { display:block; color:inherit; text-decoration:none; padding:8px 10px; border-radius:6px;
+    background:var(--panel); margin-bottom:6px; border:1px solid transparent; }
+  .q:hover { border-color:#3a3d44; background:#22252a; }
+  .q:hover .t { text-decoration:underline; }
+  .q .t { font-weight:600; }
+  .q .lv { color:var(--muted); font-variant-numeric:tabular-nums; margin-right:6px; }
+  .q.complete .t { color:var(--good); }
+  .q.failed .t { color:var(--bad); }
+  .q .tag { font-size:12px; color:var(--good); margin-left:6px; }
+  .q.failed .tag { color:var(--bad); }
+  .q ul { list-style:none; margin:4px 0 0; padding:0; }
+  .q li { color:var(--text); padding-left:20px; position:relative; }
+  .q li::before { content:"○"; position:absolute; left:2px; color:var(--muted); }
+  .q li.done { color:var(--muted); }
+  .q li.done::before { content:"✓"; color:var(--good); }
+  .sw { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:8px;
+    vertical-align:1px; box-shadow:0 0 0 1px #000; }
+  .nodata { font-size:12px; color:var(--muted); margin-left:6px; }
+  #qstatus { color:var(--muted); font-size:13px; padding:8px 0; }
+</style>
+</head>
+<body>
+<header>
+  <span id="zone">—</span>
+  <span id="coords"></span>
+  <span id="status">connecting…</span>
+</header>
+<main>
+  <div id="wrap">
+    <canvas id="map"></canvas>
+    <div id="controls">
+      <button id="follow" class="on" title="Keep the map centred on you">◎ Follow me</button>
+      <button id="tfbtn" title="Show vendors, trainers, flight masters…">Townsfolk ▾</button>
+      <button id="caves" class="on" title="Show cave maps when zoomed in">Caves</button>
+      <button data-plane="1">Kalimdor</button>
+      <button data-plane="0">Eastern Kingdoms</button>
+    </div>
+    <div id="tfpanel"></div>
+    <div id="hint">Scroll to zoom · drag to pan · double-click to zoom in</div>
+    <div id="tip"></div>
+  </div>
+</main>
+<section id="quests"><div id="qstatus">Waiting for quest log…</div><div id="qlist"></div></section>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $("map"), ctx = cv.getContext("2d");
+
+// ---------------------------------------------------------------------------
+// World data: every zone's rectangle on its continent plane, from zones.json.
+// Plane coords: x grows east, y grows south (rect = [left, top, right, bottom]).
+// ---------------------------------------------------------------------------
+let ZONES = {}, CONT = {}, CAVES = {}, AREA2UI = {}, MINI = { tile: 533.33, maps: {} };
+const ready = Promise.all([
+  fetch("/zones.json").then(r => r.json()).then(d => {
+    ZONES = d.zones; CAVES = d.caves;
+    for (const [m, c] of Object.entries(d.continents)) CONT[m] = { name: c.name, id: c.zone, rect: ZONES[c.zone].rect };
+    for (const [id, zn] of Object.entries(ZONES)) if (zn.area && zn.rect && zn.type === 3 && !(zn.area in AREA2UI)) AREA2UI[zn.area] = id;
+  }),
+  fetch("/minimap.json").then(r => r.json()).then(d => { MINI = d; }),
+]);
+const toWorld = (rect, x, y) => [rect[0] + x * (rect[2] - rect[0]), rect[1] + y * (rect[3] - rect[1])];
+
+// ---------------------------------------------------------------------------
+// Images: zone maps are feathered at the edges so the parchment border and the
+// overlap with neighbouring zones blend away.
+// ---------------------------------------------------------------------------
+function feather(g, w, h) {
+  g.globalCompositeOperation = "destination-in";
+  for (const horiz of [true, false]) {
+    const len = horiz ? w : h;
+    const gr = horiz ? g.createLinearGradient(0, 0, len, 0) : g.createLinearGradient(0, 0, 0, len);
+    gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(0.035, "rgba(0,0,0,0)");
+    gr.addColorStop(0.12, "rgba(0,0,0,1)"); gr.addColorStop(0.88, "rgba(0,0,0,1)");
+    gr.addColorStop(0.965, "rgba(0,0,0,0)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  }
+  g.globalCompositeOperation = "source-over";
+}
+
+const raws = new Map();     // url -> {img, ok}
+function loadRaw(url) {
+  let e = raws.get(url);
+  if (!e) {
+    e = { img: new Image(), ok: false };
+    raws.set(url, e);
+    e.img.onload = () => { e.ok = true; requestDraw(); };
+    e.img.src = url;
+  }
+  return e.ok ? e.img : null;
+}
+
+// ---------------------------------------------------------------------------
+// A zone = its base art (the bare, unexplored parchment) + all of its area overlays, fully revealed.
+// ---------------------------------------------------------------------------
+const zoneCache = new Map();  // uiMapID -> {key, canvas}
+function zoneCanvas(id, z, soft) {
+  const want = z.overlays || [];
+  const old = zoneCache.get(id);
+  const base = loadRaw(`/art/zone/${id}`);
+  if (!base) return old ? old.canvas : null;
+  const ready = want.filter(o => loadRaw(`/art/overlay/${o.id}`));
+  const key = `${soft}|${ready.map(o => o.id).join(",")}`;
+  if (old && old.key === key) return old.canvas;
+  const c = old?.canvas || document.createElement("canvas");
+  c.width = base.width; c.height = base.height;
+  const g = c.getContext("2d");
+  g.clearRect(0, 0, c.width, c.height);
+  g.drawImage(base, 0, 0);
+  for (const o of ready) g.drawImage(loadRaw(`/art/overlay/${o.id}`), o.x, o.y, o.w, o.h);
+  if (soft) feather(g, c.width, c.height);
+  zoneCache.set(id, { key, canvas: c });
+  return c;
+}
+
+const images = new Map();   // url -> {canvas, ok}
+function getImage(url, soft) {
+  let e = images.get(url);
+  if (!e) {
+    e = { canvas: null, ok: false };
+    images.set(url, e);
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+      const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+      if (soft) feather(g, c.width, c.height);
+      e.canvas = c; e.ok = true; requestDraw();
+    };
+    img.src = url;
+  }
+  return e.ok ? e.canvas : null;
+}
+
+// ---------------------------------------------------------------------------
+// View: plane (continent map ID), centre in world units, scale in px per unit.
+// ---------------------------------------------------------------------------
+const view = { plane: null, cx: 0, cy: 0, scale: 0.05 };
+let follow = true, W = 0, H = 0, last = null, playerW = null, hits = [];
+const MAX_SCALE = 3;
+let showCaves = true;
+const minScale = () => {
+  const c = CONT[view.plane];
+  if (!c) return 0.002;
+  return 0.9 * Math.min(W / (c.rect[2] - c.rect[0]), H / (c.rect[3] - c.rect[1]));
+};
+const clampScale = s => Math.max(minScale(), Math.min(MAX_SCALE, s));
+const toScreen = (x, y) => [(x - view.cx) * view.scale + W / 2, (y - view.cy) * view.scale + H / 2];
+const toWorldFromScreen = (sx, sy) => [(sx - W / 2) / view.scale + view.cx, (sy - H / 2) / view.scale + view.cy];
+
+function fitRect(rect, pad = 1) {
+  view.cx = (rect[0] + rect[2]) / 2; view.cy = (rect[1] + rect[3]) / 2;
+  view.scale = clampScale(pad * Math.min(W / (rect[2] - rect[0]), H / (rect[3] - rect[1])));
+}
+
+let drawQueued = false;
+function requestDraw() { if (!drawQueued) { drawQueued = true; requestAnimationFrame(draw); } }
+
+const ramp = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
+
+function draw() {
+  drawQueued = false;
+  const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  W = r.width; H = r.height;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  hits = [];
+  if (view.plane == null) return;
+
+  const drawRect = (canvas, rect, alpha) => {
+    const [x0, y0] = toScreen(rect[0], rect[1]), [x1, y1] = toScreen(rect[2], rect[3]);
+    if (x1 < 0 || y1 < 0 || x0 > W || y0 > H) return;
+    ctx.globalAlpha = alpha; ctx.drawImage(canvas, x0, y0, x1 - x0, y1 - y0); ctx.globalAlpha = 1;
+  };
+  const onScreen = rect => {
+    const [x0, y0] = toScreen(rect[0], rect[1]), [x1, y1] = toScreen(rect[2], rect[3]);
+    return !(x1 < 0 || y1 < 0 || x0 > W || y0 > H);
+  };
+
+  // 1. continent base map
+  const cont = CONT[view.plane];
+  if (cont) { const c = getImage(`/art/zone/${cont.id}`, false); if (c) drawRect(c, cont.rect, 1); }
+
+  // 2. zone maps fade in as you zoom; the zone under the centre goes on top; cities last
+  const zones = Object.entries(ZONES).filter(([, z]) => z.map === view.plane && z.type === 3 && z.tiles?.length && z.rect && onScreen(z.rect));
+  const inCentre = z => z.rect[0] <= view.cx && view.cx <= z.rect[2] && z.rect[1] <= view.cy && view.cy <= z.rect[3];
+  zones.sort(([, a], [, b]) => (a.city - b.city) || (inCentre(a) - inCentre(b)) ||
+    ((b.rect[2] - b.rect[0]) - (a.rect[2] - a.rect[0])));
+  for (const [id, z] of zones) {
+    const sw = (z.rect[2] - z.rect[0]) * view.scale;
+    const alpha = cont ? (z.city ? ramp(sw, 250, 450) : ramp(sw, 350, 700)) : 1;
+    if (alpha <= 0) continue;
+    const c = zoneCanvas(id, z, !!cont);
+    if (c) drawRect(c, z.rect, alpha);
+  }
+
+  // 3. the game's minimap terrain (512px per 533 yards) once zoomed past the zone art's detail
+  const tiles = MINI.maps[view.plane];
+  const miniAlpha = ramp(view.scale, 0.22, 0.45);
+  if (tiles && miniAlpha > 0) {
+    const T = MINI.tile;
+    const [l, t] = toWorldFromScreen(0, 0), [r2, b] = toWorldFromScreen(W, H);
+    for (let x = Math.floor(l / T) + 32; x <= Math.floor(r2 / T) + 32; x++)
+      for (let y = Math.floor(t / T) + 32; y <= Math.floor(b / T) + 32; y++) {
+        const f = tiles[x * 64 + y];
+        if (!f) continue;
+        const c = getImage(`/mini/${f}`, false);
+        if (c) drawRect(c, [(x - 32) * T, (y - 32) * T, (x - 31) * T, (y - 31) * T], miniAlpha);
+      }
+  }
+
+  // 4. caves (Blizzard's micro maps), placed where they lie, once they're big enough to read
+  if (showCaves) {
+    const seen = new Set();
+    for (const [id, cv2] of Object.entries(CAVES)) {
+      if (cv2.map !== view.plane || !onScreen(cv2.rect)) continue;
+      const sw = (cv2.rect[2] - cv2.rect[0]) * view.scale;
+      const a = ramp(sw, 70, 160);
+      if (a <= 0) continue;
+      const c = getImage(`/art/cave/${id}`, true);
+      if (c) drawRect(c, cv2.rect, a * 0.95);
+      if (!seen.has(cv2.name)) {
+        seen.add(cv2.name);
+        const [X, Y] = toScreen((cv2.rect[0] + cv2.rect[2]) / 2, cv2.rect[1]);
+        ctx.font = "600 12px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+        ctx.globalAlpha = a; ctx.lineWidth = 3; ctx.strokeStyle = "#000"; ctx.strokeText(cv2.name, X, Y + 14);
+        ctx.fillStyle = "#f3e2b3"; ctx.fillText(cv2.name, X, Y + 14); ctx.globalAlpha = 1;
+      }
+    }
+  }
+
+  drawQuestMarkers();
+
+  // 5. player
+  if (playerW && playerW[2] === view.plane) {
+    const [X, Y] = toScreen(playerW[0], playerW[1]);
+    ctx.save(); ctx.translate(X, Y); ctx.rotate(last.hasFacing ? -last.facing : 0);
+    ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(9, 10); ctx.lineTo(0, 5); ctx.lineTo(-9, 10); ctx.closePath();
+    ctx.fillStyle = last.dead ? "#9aa" : last.combat ? "#e5534b" : "#f5c542";
+    ctx.strokeStyle = "#000"; ctx.lineWidth = 2; ctx.stroke(); ctx.fill();
+    ctx.restore();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Live position
+// ---------------------------------------------------------------------------
+let firstFix = true;
+async function tick() {
+  try {
+    const s = await (await fetch("/state", { cache: "no-store" })).json();
+    const stale = Date.now() / 1000 - s.t > 2;
+    $("status").textContent = stale ? "reader not running" : s.ok ? "live" : s.status;
+    $("status").className = s.ok && !stale ? "" : "bad";
+    if (s.ok) {
+      last = s;
+      $("zone").textContent = s.zone;
+      $("coords").textContent = s.hasPos ? `${(s.x * 100).toFixed(1)}, ${(s.y * 100).toFixed(1)}` : "";
+      const z = ZONES[s.mapId];
+      if (s.hasPos && z && z.rect) {
+        const [wx, wy] = toWorld(z.rect, s.x, s.y);
+        playerW = [wx, wy, z.map];
+        if (firstFix) { view.plane = z.map; draw(); fitRect(z.rect); firstFix = false; }
+        if (follow) { view.plane = z.map; view.cx = wx; view.cy = wy; }
+      } else {
+        playerW = null;
+      }
+    }
+  } catch { $("status").textContent = "reader not running"; $("status").className = "bad"; }
+  requestDraw();
+}
+
+// ---------------------------------------------------------------------------
+// Zoom / pan
+// ---------------------------------------------------------------------------
+function setFollow(on) {
+  follow = on; $("follow").classList.toggle("on", on);
+  if (on && playerW) { view.plane = playerW[2]; view.cx = playerW[0]; view.cy = playerW[1]; }
+  requestDraw();
+}
+function zoomAt(sx, sy, factor) {
+  if (follow) { sx = W / 2; sy = H / 2; }           // keep the player centred while following
+  const [wx, wy] = toWorldFromScreen(sx, sy);
+  view.scale = clampScale(view.scale * factor);
+  view.cx = wx - (sx - W / 2) / view.scale; view.cy = wy - (sy - H / 2) / view.scale;
+  requestDraw();
+}
+cv.addEventListener("wheel", e => {
+  e.preventDefault();
+  const r = cv.getBoundingClientRect();
+  const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+  zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-dy * 0.0015));
+}, { passive: false });
+cv.addEventListener("dblclick", e => {
+  const r = cv.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, 2);
+});
+let drag = null;
+cv.addEventListener("pointerdown", e => {
+  drag = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy, moved: false };
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener("pointermove", e => {
+  if (drag) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) > 4) { drag.moved = true; setFollow(false); cv.classList.add("dragging"); }
+    if (drag.moved) {
+      view.cx = drag.cx - dx / view.scale; view.cy = drag.cy - dy / view.scale;
+      $("tip").style.display = "none"; requestDraw(); return;
+    }
+  }
+  showTip(e);
+});
+const endDrag = () => { drag = null; cv.classList.remove("dragging"); };
+cv.addEventListener("pointerup", endDrag);
+cv.addEventListener("pointercancel", endDrag);
+cv.addEventListener("mouseleave", () => $("tip").style.display = "none");
+$("follow").onclick = () => setFollow(!follow);
+$("caves").onclick = () => { showCaves = !showCaves; $("caves").classList.toggle("on", showCaves); requestDraw(); };
+document.querySelectorAll("[data-plane]").forEach(b => b.onclick = () => {
+  setFollow(false);
+  view.plane = +b.dataset.plane;
+  fitRect(CONT[view.plane].rect, 0.95);
+  requestDraw();
+});
+addEventListener("resize", requestDraw);
+
+function showTip(e) {
+  const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  let best = null, bd = 12;
+  for (const h of hits) { const d = Math.hypot(h[0] - mx, h[1] - my); if (d < bd) { bd = d; best = h; } }
+  const tip = $("tip");
+  if (best) { tip.textContent = best[2]; tip.style.left = best[0] + "px"; tip.style.top = best[1] + "px"; tip.style.display = "block"; }
+  else tip.style.display = "none";
+}
+
+// ---------------------------------------------------------------------------
+// Townsfolk (Questie's NPC database, exported by the addon into its saved variables)
+// ---------------------------------------------------------------------------
+// key, label, in-game icon (file ID: Interface\Minimap\Tracking\*, GossipFrame\*), zoom (px per yard) it shows from
+const TF_KINDS = [
+  ["flight", "Flight masters", 136456, 0],
+  ["innkeeper", "Innkeepers", 136458, 0.05],
+  ["classTrainer", "Class trainers", 136455, 0.05],
+  ["profTrainer", "Profession trainers", 136463, 0.08],
+  ["vendor", "Vendors", 132060, 0.1],
+  ["repair", "Repair", 136465, 0.08],
+  ["banker", "Bankers", 136453, 0.06],
+  ["auctioneer", "Auctioneers", 136452, 0.06],
+  ["stable", "Stable masters", 136466, 0.08],
+  ["battlemaster", "Battlemasters", 136454, 0.06],
+  ["spirit", "Spirit healers", 132054, 0.03],
+];
+const ICON_SIZE = 20;
+const TURN_IN_ICON = 132048;   // Interface\GossipFrame\ActiveQuestIcon: the yellow "?"
+let tfOn = {};
+try { tfOn = JSON.parse(localStorage.getItem("mapview.townsfolk") || "{}"); } catch {}
+let TF = { npcs: [], status: "loading" };
+
+function renderTfPanel() {
+  const rows = TF_KINDS.map(([k, label, icon]) =>
+    `<label><input type="checkbox" data-k="${k}" ${tfOn[k] ? "checked" : ""}>` +
+    `<img class="ico" src="/icon/${icon}" alt="">${label}</label>`).join("");
+  const note = TF.status === "ok" ? `${TF.npcs.length} NPCs for your faction` : esc(TF.status || "");
+  $("tfpanel").innerHTML = rows + `<div class="row"><a data-all="1">All</a><a data-all="0">None</a></div><div class="note">${note}</div>`;
+}
+$("tfpanel").addEventListener("change", e => {
+  const k = e.target.dataset.k; if (!k) return;
+  tfOn[k] = e.target.checked; saveTf(); requestDraw();
+});
+$("tfpanel").addEventListener("click", e => {
+  const a = e.target.dataset.all; if (a == null) return;
+  TF_KINDS.forEach(([k]) => tfOn[k] = a === "1"); saveTf(); renderTfPanel(); requestDraw();
+});
+function saveTf() { try { localStorage.setItem("mapview.townsfolk", JSON.stringify(tfOn)); } catch {} }
+$("tfbtn").onclick = () => { $("tfpanel").classList.toggle("open"); renderTfPanel(); };
+
+async function loadTownsfolk() {
+  try { TF = await (await fetch("/townsfolk", { cache: "no-store" })).json(); } catch { TF = { npcs: [], status: "server error" }; }
+  if ($("tfpanel").classList.contains("open")) renderTfPanel();
+  requestDraw();
+}
+
+function drawTownsfolk() {
+  for (const n of TF.npcs) {
+    // one marker per NPC: its first ticked kind (a vendor that repairs shows once)
+    const kind = TF_KINDS.find(([k]) => tfOn[k] && n.kinds.includes(k));
+    if (!kind || view.scale < kind[4]) continue;
+    const [, label, icon] = kind;
+    const img = getImage(`/icon/${icon}`, false);
+    if (!img) continue;
+    for (const [m, x, y] of n.at) {
+      if (m !== view.plane) continue;
+      const [X, Y] = toScreen(x, y);
+      if (X < -ICON_SIZE || Y < -ICON_SIZE || X > W + ICON_SIZE || Y > H + ICON_SIZE) continue;
+      ctx.drawImage(img, X - ICON_SIZE / 2, Y - ICON_SIZE / 2, ICON_SIZE, ICON_SIZE);
+      hits.push([X, Y, `${n.name}${n.sub ? ` <${n.sub}>` : ""} — ${label.replace(/s$/, "")}`]);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Quest markers (Wowhead data via /questmap), drawn for every zone on the plane
+// ---------------------------------------------------------------------------
+const COLORS = ["#4cc9f0", "#f72585", "#b5e48c", "#ff9f1c", "#c77dff", "#2ec4b6", "#ffd166", "#ef476f"];
+const qpoints = new Map();   // questId -> {areaId: points} | "loading" | "error"
+let curQuests = [];
+const qcolor = q => COLORS[curQuests.indexOf(q) % COLORS.length];
+
+function loadQuestPoints(id) {
+  if (qpoints.has(id)) return;
+  qpoints.set(id, "loading");
+  fetch(`/questmap/${id}`).then(r => r.ok ? r.json() : Promise.reject())
+    .then(d => { qpoints.set(id, d); renderQuests(); requestDraw(); })
+    .catch(() => qpoints.set(id, "error"));
+}
+
+function drawTurnIn(X, Y) {
+  const img = getImage(`/icon/${TURN_IN_ICON}`, false);
+  if (img) { ctx.drawImage(img, X - 12, Y - 12, 24, 24); return; }
+  ctx.font = "bold 22px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.lineWidth = 4; ctx.strokeStyle = "#000"; ctx.strokeText("?", X, Y);
+  ctx.fillStyle = "#ffd100"; ctx.fillText("?", X, Y);
+}
+
+const AREA_RADIUS = 70;   // yards: the game's own circle isn't readable by addons, only its centre
+
+function hexA(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+// the game's quest areas (C_QuestLog.GetQuestsOnMap centres, sent by the addon)
+function drawQuestAreas() {
+  for (const q of curQuests) {
+    const d = qpoints.get(q.id);
+    const whEnd = d && typeof d === "object" && Object.values(d).some(pts => pts.some(p => p.point === "end"));
+    const col = qcolor(q);
+    for (const a of q.areas || []) {
+      const z = ZONES[a.map];
+      if (!z || !z.rect || z.map !== view.plane) continue;
+      const [X, Y] = toScreen(...toWorld(z.rect, a.x, a.y));
+      if (X < -60 || Y < -60 || X > W + 60 || Y > H + 60) continue;
+      if (q.state === "complete") {
+        if (whEnd) continue;   // Wowhead's turn-in "?" is drawn already
+        drawTurnIn(X, Y);
+        hits.push([X, Y, `Turn in — ${q.title}`]);
+        continue;
+      }
+      const R = Math.max(14, AREA_RADIUS * view.scale);
+      ctx.beginPath(); ctx.arc(X, Y, R, 0, Math.PI * 2);
+      ctx.fillStyle = hexA(col, 0.22); ctx.fill();
+      ctx.setLineDash([6, 4]); ctx.strokeStyle = hexA(col, 0.95); ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
+      hits.push([X, Y, `Quest area — ${q.title}`]);
+    }
+  }
+}
+
+function drawQuestMarkers() {
+  drawTownsfolk();
+  drawQuestAreas();
+  for (const q of curQuests) {
+    const d = qpoints.get(q.id);
+    if (!d || typeof d !== "object") continue;
+    const col = qcolor(q);
+    for (const [areaId, pts] of Object.entries(d)) {
+      const z = ZONES[AREA2UI[areaId]];
+      if (!z || z.map !== view.plane) continue;
+      for (const p of pts) {
+        const isObj = p.point === "requirement" || p.point === "sourcerequirement";
+        const show = q.state === "complete" ? p.point === "end"
+          : isObj && !(p.objective != null && q.objectives[p.objective]?.done);
+        if (!show) continue;
+        const label = `${p.name}${p.item ? ` (${p.item})` : ""} — ${q.title}`;
+        for (const [px, py] of p.coords) {
+          const [X, Y] = toScreen(...toWorld(z.rect, px / 100, py / 100));
+          if (X < -20 || Y < -20 || X > W + 20 || Y > H + 20) continue;
+          if (p.point === "end") {
+            drawTurnIn(X, Y);
+            ctx.beginPath(); ctx.arc(X, Y, 13, 0, Math.PI * 2); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+          } else {
+            ctx.beginPath(); ctx.arc(X, Y, 4.5, 0, Math.PI * 2);
+            ctx.fillStyle = col; ctx.globalAlpha = .85; ctx.fill(); ctx.globalAlpha = 1;
+            ctx.strokeStyle = "rgba(0,0,0,.8)"; ctx.lineWidth = 1.5; ctx.stroke();
+            if (p.coords.length <= 3) {  // rare spawn (e.g. a single object): make it hard to miss
+              ctx.beginPath(); ctx.arc(X, Y, 14, 0, Math.PI * 2);
+              ctx.strokeStyle = "#000"; ctx.lineWidth = 5; ctx.stroke();
+              ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.stroke();
+            }
+          }
+          hits.push([X, Y, label]);
+        }
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Quest list
+// ---------------------------------------------------------------------------
+const esc = s => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let qver = null;
+function questHTML(q) {
+  const tag = q.state === "complete" ? '<span class="tag">Complete</span>' : q.state === "failed" ? '<span class="tag">Failed</span>' : "";
+  const objs = q.objectives.map(o => `<li class="${o.done ? "done" : ""}">${esc(o.text)}</li>`).join("");
+  const d = qpoints.get(q.id);
+  const nodata = d && typeof d === "object" && !Object.keys(d).length && !(q.areas || []).length
+    ? '<span class="nodata">no map data</span>' : "";
+  return `<a class="q ${q.state}" href="https://www.wowhead.com/classic/quest=${q.id}" target="_blank" rel="noopener" title="Open on Wowhead"><span class="sw" style="background:${qcolor(q)}"></span><span class="lv">[${q.level}]</span><span class="t">${esc(q.title)}</span>${tag}${nodata}${objs ? `<ul>${objs}</ul>` : ""}</a>`;
+}
+async function questTick() {
+  try {
+    const d = await (await fetch("/quests", { cache: "no-store" })).json();
+    $("qstatus").textContent = d.error ? `Quest log error: ${d.error}`
+      : d.version === null ? (d.total ? `Receiving quest log… ${d.have}/${d.total}` : "Waiting for quest log…")
+      : d.quests.length ? "" : "Quest log is empty";
+    if (d.version === qver) return;
+    qver = d.version;
+    curQuests = d.quests;
+    curQuests.forEach(q => loadQuestPoints(q.id));
+    renderQuests(); requestDraw();
+  } catch {}
+}
+function renderQuests() {
+  const tracked = curQuests.filter(q => q.tracked), groups = new Map();
+  curQuests.filter(q => !q.tracked).forEach(q => {
+    const k = q.header || "Other"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(q);
+  });
+  let html = tracked.length ? `<h2>Tracked</h2>${tracked.map(questHTML).join("")}` : "";
+  for (const [h, qs] of groups) html += `<h2>${esc(h)}</h2>${qs.map(questHTML).join("")}`;
+  $("qlist").innerHTML = html;
+}
+
+ready.then(() => {
+  setInterval(questTick, 500);
+  setInterval(tick, 100);
+  questTick(); tick(); loadTownsfolk();
+  setInterval(loadTownsfolk, 20000);   // picks up a new export after a /reload
+});
+</script>
+</body>
+</html>
