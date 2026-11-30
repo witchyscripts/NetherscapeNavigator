@@ -26,7 +26,11 @@
   #controls button:hover { background:#2a2d33; }
   #controls button.on { border-color:var(--accent); color:var(--accent); }
   .panel { position:absolute; top:44px; right:8px; background:rgba(20,22,26,.95); border:1px solid #3a3d44;
-    border-radius:8px; padding:8px 10px; display:none; min-width:210px; font-size:14px; }
+    border-radius:8px; padding:4px 12px 10px; display:none; min-width:230px; font-size:14px;
+    max-height:calc(100% - 52px); overflow-y:auto; }
+  .panel h3 { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted);
+    font-weight:600; margin:10px 0 4px; }
+  .panel h3:not(:first-child) { border-top:1px solid #2c2f35; padding-top:10px; }
   .panel.open { display:block; }
   .panel label { display:flex; align-items:center; gap:8px; padding:3px 0; cursor:pointer; white-space:nowrap; }
   .panel .ico { width:20px; height:20px; image-rendering:auto; }
@@ -55,6 +59,10 @@
   .q li::before { content:"○"; position:absolute; left:2px; color:var(--muted); }
   .q li.done { color:var(--muted); }
   .q li.done::before { content:"✓"; color:var(--good); }
+  .panel .qt { overflow:hidden; text-overflow:ellipsis; max-width:240px; }
+  .panel .sw { margin-right:0; }
+  .q .sw { cursor:pointer; }
+  .q.off .sw { background:transparent !important; box-shadow:0 0 0 2px #555 inset; }
   .sw { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:8px;
     vertical-align:1px; box-shadow:0 0 0 1px #000; }
   .nodata { font-size:12px; color:var(--muted); margin-left:6px; }
@@ -72,14 +80,20 @@
     <canvas id="map"></canvas>
     <div id="controls">
       <button id="follow" class="on" title="Keep the map centred on you">◎ Follow me</button>
-      <button id="tfbtn" title="Show vendors, trainers, flight masters…">Townsfolk ▾</button>
-      <button id="bkbtn" title="Show the library books">Books ▾</button>
-      <button id="caves" class="on" title="Show cave maps when zoomed in">Caves</button>
+      <button id="layersbtn" title="Choose what the map shows" aria-expanded="false">☰ Toggles</button>
       <button data-plane="1">Kalimdor</button>
       <button data-plane="0">Eastern Kingdoms</button>
     </div>
-    <div id="tfpanel" class="panel"></div>
-    <div id="bkpanel" class="panel"></div>
+    <div id="layers" class="panel">
+      <h3>Map</h3>
+      <label><input type="checkbox" id="cavesChk" checked>Cave maps when zoomed in</label>
+      <h3>Quests</h3>
+      <div id="qpanel"></div>
+      <h3>Library books</h3>
+      <div id="bkpanel"></div>
+      <h3>Townsfolk</h3>
+      <div id="tfpanel"></div>
+    </div>
     <div id="hint">Scroll to zoom · drag to pan · double-click to zoom in</div>
     <div id="tip"></div>
   </div>
@@ -360,7 +374,23 @@ cv.addEventListener("pointerup", endDrag);
 cv.addEventListener("pointercancel", endDrag);
 cv.addEventListener("mouseleave", () => $("tip").style.display = "none");
 $("follow").onclick = () => setFollow(!follow);
-$("caves").onclick = () => { showCaves = !showCaves; $("caves").classList.toggle("on", showCaves); requestDraw(); };
+try { showCaves = localStorage.getItem("mapview.caves") !== "0"; } catch {}
+$("cavesChk").checked = showCaves;
+$("cavesChk").onchange = e => {
+  showCaves = e.target.checked; requestDraw();
+  try { localStorage.setItem("mapview.caves", showCaves ? "1" : "0"); } catch {}
+};
+// One menu for everything that can be switched on and off
+const layersOpen = () => $("layers").classList.contains("open");
+function setLayers(open) {
+  $("layers").classList.toggle("open", open);
+  $("layersbtn").classList.toggle("on", open);
+  $("layersbtn").setAttribute("aria-expanded", open);
+  if (open) { renderTfPanel(); renderBkPanel(); renderQPanel(); }
+}
+$("layersbtn").onclick = e => { e.stopPropagation(); setLayers(!layersOpen()); };
+document.addEventListener("click", e => { if (layersOpen() && !e.composedPath().includes($("layers"))) setLayers(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") setLayers(false); });
 document.querySelectorAll("[data-plane]").forEach(b => b.onclick = () => {
   setFollow(false);
   view.plane = +b.dataset.plane;
@@ -417,11 +447,10 @@ $("tfpanel").addEventListener("click", e => {
   TF_KINDS.forEach(([k]) => tfOn[k] = a === "1"); saveTf(); renderTfPanel(); requestDraw();
 });
 function saveTf() { try { localStorage.setItem("mapview.townsfolk", JSON.stringify(tfOn)); } catch {} }
-$("tfbtn").onclick = () => { $("tfpanel").classList.toggle("open"); renderTfPanel(); };
 
 async function loadTownsfolk() {
   try { TF = await (await fetch("/townsfolk", { cache: "no-store" })).json(); } catch { TF = { npcs: [], status: "server error" }; }
-  if ($("tfpanel").classList.contains("open")) renderTfPanel();
+  if (layersOpen()) renderTfPanel();
   requestDraw();
 }
 
@@ -466,15 +495,12 @@ $("bkpanel").addEventListener("change", e => {
   const o = e.target.dataset.o; if (!o) return;
   bkOpt[o] = e.target.checked;
   try { localStorage.setItem("mapview.books", JSON.stringify(bkOpt)); } catch {}
-  $("bkbtn").classList.toggle("on", bkOpt.show); requestDraw();
+  requestDraw();
 });
-$("bkbtn").onclick = () => { $("tfpanel").classList.remove("open"); $("bkpanel").classList.toggle("open"); renderBkPanel(); };
-$("tfbtn").addEventListener("click", () => $("bkpanel").classList.remove("open"));
-$("bkbtn").classList.toggle("on", bkOpt.show);
 
 async function loadBooks() {
   try { BK = await (await fetch("/books", { cache: "no-store" })).json(); } catch { BK = { books: [], status: "server error" }; }
-  if ($("bkpanel").classList.contains("open")) renderBkPanel();
+  if (layersOpen()) renderBkPanel();
   requestDraw();
 }
 
@@ -521,6 +547,35 @@ const qpoints = new Map();   // questId -> {areaId: points} | "loading" | "error
 let curQuests = [];
 const qcolor = q => COLORS[curQuests.indexOf(q) % COLORS.length];
 
+// Quests hidden from the map (by quest ID), remembered between visits
+let qHidden = new Set();
+try { qHidden = new Set(JSON.parse(localStorage.getItem("mapview.hiddenQuests") || "[]")); } catch {}
+function setQuestShown(ids, on) {
+  for (const id of ids) on ? qHidden.delete(id) : qHidden.add(id);
+  try { localStorage.setItem("mapview.hiddenQuests", JSON.stringify([...qHidden])); } catch {}
+  renderQPanel(); renderQuests(); requestDraw();
+}
+function renderQPanel() {
+  if (!layersOpen()) return;
+  $("qpanel").innerHTML = curQuests.length
+    ? curQuests.map(q => `<label title="${esc(q.title)}"><input type="checkbox" data-q="${q.id}" ${qHidden.has(q.id) ? "" : "checked"}>` +
+        `<span class="sw" style="background:${qcolor(q)}"></span><span class="qt">${esc(q.title)}</span></label>`).join("") +
+      `<div class="row"><a data-qall="1">All</a><a data-qall="0">None</a></div>`
+    : `<div class="note">No quests in your log yet.</div>`;
+}
+$("qpanel").addEventListener("change", e => {
+  const id = +e.target.dataset.q; if (id) setQuestShown([id], e.target.checked);
+});
+$("qpanel").addEventListener("click", e => {
+  const a = e.target.dataset.qall; if (a != null) setQuestShown(curQuests.map(q => q.id), a === "1");
+});
+// the colour dot in the quest list toggles that quest too (rather than opening Wowhead)
+$("qlist").addEventListener("click", e => {
+  if (!e.target.classList.contains("sw")) return;
+  e.preventDefault();
+  const id = +e.target.dataset.q; setQuestShown([id], qHidden.has(id));
+});
+
 function loadQuestPoints(id) {
   if (qpoints.has(id)) return;
   qpoints.set(id, "loading");
@@ -547,6 +602,7 @@ function hexA(hex, a) {
 // the game's quest areas (C_QuestLog.GetQuestsOnMap centres, sent by the addon)
 function drawQuestAreas() {
   for (const q of curQuests) {
+    if (qHidden.has(q.id)) continue;
     const d = qpoints.get(q.id);
     const whEnd = d && typeof d === "object" && Object.values(d).some(pts => pts.some(p => p.point === "end"));
     const col = qcolor(q);
@@ -575,6 +631,7 @@ function drawQuestMarkers() {
   drawBooks();
   drawQuestAreas();
   for (const q of curQuests) {
+    if (qHidden.has(q.id)) continue;
     const d = qpoints.get(q.id);
     if (!d || typeof d !== "object") continue;
     const col = qcolor(q);
@@ -621,7 +678,7 @@ function questHTML(q) {
   const d = qpoints.get(q.id);
   const nodata = d && typeof d === "object" && !Object.keys(d).length && !(q.areas || []).length
     ? '<span class="nodata">no map data</span>' : "";
-  return `<a class="q ${q.state}" href="https://www.wowhead.com/classic/quest=${q.id}" target="_blank" rel="noopener" title="Open on Wowhead"><span class="sw" style="background:${qcolor(q)}"></span><span class="lv">[${q.level}]</span><span class="t">${esc(q.title)}</span>${tag}${nodata}${objs ? `<ul>${objs}</ul>` : ""}</a>`;
+  return `<a class="q ${q.state}${qHidden.has(q.id) ? " off" : ""}" href="https://www.wowhead.com/classic/quest=${q.id}" target="_blank" rel="noopener" title="Open on Wowhead"><span class="sw" data-q="${q.id}" title="Show or hide on the map" style="background:${qcolor(q)}"></span><span class="lv">[${q.level}]</span><span class="t">${esc(q.title)}</span>${tag}${nodata}${objs ? `<ul>${objs}</ul>` : ""}</a>`;
 }
 async function questTick() {
   try {
@@ -633,7 +690,7 @@ async function questTick() {
     qver = d.version;
     curQuests = d.quests;
     curQuests.forEach(q => loadQuestPoints(q.id));
-    renderQuests(); requestDraw();
+    renderQuests(); renderQPanel(); requestDraw();
   } catch {}
 }
 function renderQuests() {

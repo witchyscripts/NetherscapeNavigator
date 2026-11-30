@@ -26,7 +26,8 @@ By [witchyscripts](https://github.com/witchyscripts).
   - dots for where to kill, loot or click things for unfinished objectives
   - a shaded circle for the game's own quest area
   - a yellow **?** where to turn completed quests in
-- **Townsfolk** toggles: flight masters, innkeepers, your class trainers, profession
+  Click a quest's colour dot to hide or show its markers.
+- **Townsfolk**: flight masters, innkeepers, your class trainers, profession
   trainers, vendors, repair, bankers, auctioneers, stable masters, battlemasters and
   spirit healers, using the in-game icons and filtered to your faction.
 - **Library books**: all 38 WoW Forever library book locations. Books your character
@@ -34,7 +35,8 @@ By [witchyscripts](https://github.com/witchyscripts).
 - **A tray icon** showing whether the map is live, with open/restart actions.
 
 Controls: scroll to zoom, drag to pan, double-click to zoom in. **◎ Follow me** keeps
-you centred. **Kalimdor / Eastern Kingdoms** jump to a whole continent.
+you centred. **Kalimdor / Eastern Kingdoms** jump to a whole continent. **☰ Toggles**
+turns caves, each quest, library books and each kind of townsfolk on or off.
 
 ## How it works
 
