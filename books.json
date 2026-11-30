@@ -1,0 +1,581 @@
+{
+ "about": "WoW Forever library books. Locations compiled from foreverchanges.pro/library-books and zockify.com/forever/library-books; item, quest and icon IDs from Wowhead. x, y are percent on the zone map (uiMap). 'set' is the turn-in quest level. After editing, run tools/build_books.py to update the addon's list.",
+ "books": [
+  {
+   "name": "Archmage Theocritus' Research Journal",
+   "item": 203755,
+   "quest": 79092,
+   "icon": "inv_misc_book_12",
+   "set": 20,
+   "locs": [
+    {
+     "uiMap": 1429,
+     "x": 65.4,
+     "y": 70.1,
+     "place": "Tower of Azora, on a table halfway up"
+    }
+   ]
+  },
+  {
+   "name": "Archmage Antonidas: The Unabridged Autobiography",
+   "item": 203754,
+   "quest": 79091,
+   "icon": "inv_misc_book_12",
+   "set": 20,
+   "locs": [
+    {
+     "uiMap": 1455,
+     "x": 76.3,
+     "y": 10.8,
+     "place": "Hall of Explorers, table in the centre"
+    }
+   ]
+  },
+  {
+   "name": "Rumi of Gnomeregan: The Collected Works",
+   "item": 208860,
+   "quest": 79093,
+   "icon": "inv_misc_book_12",
+   "set": 20,
+   "locs": [
+    {
+     "uiMap": 1436,
+     "x": 52.7,
+     "y": 53.8,
+     "place": "Sentinel Hill Inn, behind the innkeeper (also in Thelsamar; one copy counts)"
+    },
+    {
+     "uiMap": 1432,
+     "x": 35.6,
+     "y": 48.9,
+     "place": "Thelsamar Inn, upstairs (also in Sentinel Hill; one copy counts)"
+    }
+   ]
+  },
+  {
+   "name": "Runes of the Sorcerer-Kings",
+   "item": 209850,
+   "quest": 78148,
+   "icon": "inv_scroll_02",
+   "set": 20,
+   "locs": [
+    {
+     "uiMap": 1432,
+     "x": 77.5,
+     "y": 14.1,
+     "place": "Ogre cave at Mo'grosh Stronghold"
+    }
+   ]
+  },
+  {
+   "name": "Bewitchments and Glamours",
+   "item": 209845,
+   "quest": 78142,
+   "icon": "inv_misc_book_01",
+   "set": 20,
+   "locs": [
+    {
+     "uiMap": 1436,
+     "x": 45.4,
+     "y": 70.5,
+     "place": "Moonbrook, bookshelf in the first house on the left"
+    }
+   ]
+  },
+  {
+   "name": "The Apothecary's Metaphysical Primer",
+   "item": 208185,
+   "quest": 79095,
+   "icon": "inv_misc_book_05",
+   "set": 20,
+   "locs": [
+    {
+     "uiMap": 1420,
+     "x": 59.5,
+     "y": 52.3,
+     "place": "Brill alchemy shop, shelf by Apothecary Johaan"
+    }
+   ]
+  },
+  {
+   "name": "Ataeric: On Arcane Curiosities",
+   "item": 210177,
+   "quest": 79096,
+   "icon": "inv_misc_book_12",
+   "set": 20,
+   "locs": [
+    {
+     "uiMap": 1421,
+     "x": 43.4,
+     "y": 41.2,
+     "place": "The Sepulcher, inside the tomb near Sebastian Meloche"
+    }
+   ]
+  },
+  {
+   "name": "The Dalaran Digest, Vol. 23",
+   "item": 209844,
+   "quest": 78127,
+   "icon": "inv_relics_libramoftruth",
+   "set": 20,
+   "locs": [
+    {
+     "uiMap": 1421,
+     "x": 63.5,
+     "y": 63.1,
+     "place": "Ambermill, bookshelf in the main hall's northeast corner"
+    }
+   ]
+  },
+  {
+   "name": "Crimes Against Anatomy",
+   "item": 209849,
+   "quest": 78147,
+   "icon": "inv_misc_book_06",
+   "set": 20,
+   "locs": [
+    {
+     "uiMap": 1431,
+     "x": 16.7,
+     "y": 28.5,
+     "place": "Dawning Wood Catacombs, through Raven Hill Crypt"
+    }
+   ]
+  },
+  {
+   "name": "Goaz Scrolls",
+   "item": 209848,
+   "quest": 78146,
+   "icon": "inv_scroll_15",
+   "set": 20,
+   "locs": [
+    {
+     "uiMap": 1437,
+     "x": 33.6,
+     "y": 47.9,
+     "place": "Whelgar's Excavation Site, urn on the lowest level"
+    }
+   ]
+  },
+  {
+   "name": "Nar'thalas Almanac, Vol. 74",
+   "item": 209843,
+   "quest": 78124,
+   "icon": "inv_scroll_12",
+   "set": 20,
+   "locs": [
+    {
+     "uiMap": 1439,
+     "x": 59.6,
+     "y": 22.2,
+     "place": "Ruins of Mathystra, down the stairs on the third landing"
+    }
+   ]
+  },
+  {
+   "name": "The Lessons of Ta'zo",
+   "item": 207972,
+   "quest": 79094,
+   "icon": "inv_scroll_02",
+   "set": 20,
+   "locs": [
+    {
+     "uiMap": 1454,
+     "x": 38.7,
+     "y": 78.4,
+     "place": "Valley of Spirits, tablet near the Darkbriar Lodge sign"
+    }
+   ]
+  },
+  {
+   "name": "Arcanic Systems Manual",
+   "item": 209847,
+   "quest": 78145,
+   "icon": "inv_misc_toy_05",
+   "set": 20,
+   "locs": [
+    {
+     "uiMap": 1413,
+     "x": 56.3,
+     "y": 8.8,
+     "place": "The Sludge Fen, chair in the oil rig's control room"
+    }
+   ]
+  },
+  {
+   "name": "Secrets of the Dreamers",
+   "item": 209846,
+   "quest": 78143,
+   "icon": "inv_scroll_09",
+   "set": 20,
+   "locs": [
+    {
+     "uiMap": 1413,
+     "x": 46.0,
+     "y": 36.5,
+     "place": "Cavern of Mists by the Wailing Caverns entrance (outside the instance)"
+    }
+   ]
+  },
+  {
+   "name": "Baxtan: On Destructive Magics",
+   "item": 208800,
+   "quest": 79097,
+   "icon": "inv_misc_book_12",
+   "set": 20,
+   "locs": [
+    {
+     "uiMap": 1413,
+     "x": 62.7,
+     "y": 36.3,
+     "place": "Ratchet, beside Gazlowe in the engineering building"
+    }
+   ]
+  },
+  {
+   "name": "Fury of the Land",
+   "item": 209851,
+   "quest": 78149,
+   "icon": "inv_holiday_tow_spicebandage",
+   "set": 20,
+   "locs": [
+    {
+     "uiMap": 1442,
+     "x": 74.4,
+     "y": 85.7,
+     "place": "Grimtotem Post, on a barrel inside a tent"
+    }
+   ]
+  },
+  {
+   "name": "A Web of Lies: Debunking Myths and Legends",
+   "item": 215816,
+   "quest": 79949,
+   "icon": "inv_misc_note_05",
+   "set": 35,
+   "locs": [
+    {
+     "uiMap": 1417,
+     "x": 73.0,
+     "y": 65.0,
+     "place": "Witherbark Village, outside a tent near the hut"
+    }
+   ]
+  },
+  {
+   "name": "Defensive Magics 101",
+   "item": 215815,
+   "quest": 79948,
+   "icon": "inv_misc_book_04",
+   "set": 35,
+   "locs": [
+    {
+     "uiMap": 1416,
+     "x": 48.5,
+     "y": 57.6,
+     "place": "Gallows' Corner, first tower of the ogre fortress"
+    }
+   ]
+  },
+  {
+   "name": "Basilisks: Should Petrification be Feared?",
+   "item": 213165,
+   "quest": 79535,
+   "icon": "inv_inscription_scroll",
+   "set": 35,
+   "locs": [
+    {
+     "uiMap": 1434,
+     "x": 41.5,
+     "y": 50.8,
+     "place": "Crystalvein Mine, wooden platform right of the entrance"
+    }
+   ]
+  },
+  {
+   "name": "Mummies: A Guide to the Unsavory Undead",
+   "item": 215820,
+   "quest": 79951,
+   "icon": "inv_scroll_01",
+   "set": 35,
+   "locs": [
+    {
+     "uiMap": 1418,
+     "x": 57.0,
+     "y": 39.0,
+     "place": "Crypt on the mountain; path up starts near 56, 45"
+    }
+   ]
+  },
+  {
+   "name": "RwlRwlRwlRwl!",
+   "item": 215822,
+   "quest": 79952,
+   "icon": "inv_misc_book_08",
+   "set": 35,
+   "locs": [
+    {
+     "uiMap": 1445,
+     "x": 57.0,
+     "y": 21.0,
+     "place": "Witch Hill, east edge of the murloc camp"
+    }
+   ]
+  },
+  {
+   "name": "Demons and You",
+   "item": 215817,
+   "quest": 79950,
+   "icon": "inv_misc_book_01",
+   "set": 35,
+   "locs": [
+    {
+     "uiMap": 1443,
+     "x": 55.0,
+     "y": 28.0,
+     "place": "Thunder Axe Fortress, bench in the large building"
+    }
+   ]
+  },
+  {
+   "name": "Geomancy: The Stone-Cold Truth",
+   "item": 215683,
+   "quest": 79947,
+   "icon": "inv_misc_book_08",
+   "set": 35,
+   "locs": [
+    {
+     "uiMap": 1441,
+     "x": 34.0,
+     "y": 40.0,
+     "place": "Darkcloud Pinnacle, largest hut; path up near 31, 37"
+    }
+   ]
+  },
+  {
+   "name": "A Mind of Metal",
+   "item": 220352,
+   "quest": 81955,
+   "icon": "inv_misc_book_11",
+   "set": 45,
+   "locs": [
+    {
+     "uiMap": 1427,
+     "x": 37.8,
+     "y": 49.6,
+     "place": "On a table under a tent"
+    }
+   ]
+  },
+  {
+   "name": "Venomous Journeys",
+   "item": 220350,
+   "quest": 81954,
+   "icon": "inv_scroll_06",
+   "set": 45,
+   "locs": [
+    {
+     "uiMap": 1425,
+     "x": 36.0,
+     "y": 72.7,
+     "place": "Shadra'Alor, behind a wall near the easternmost temple"
+    }
+   ]
+  },
+  {
+   "name": "Stonewrought Design",
+   "item": 220349,
+   "quest": 81953,
+   "icon": "inv_misc_book_11",
+   "set": 45,
+   "locs": [
+    {
+     "uiMap": 1428,
+     "x": 29.0,
+     "y": 28.9,
+     "place": "Blackrock Mountain, tomb altar in the middle (no dungeon needed)"
+    }
+   ]
+  },
+  {
+   "name": "Conjurer's Codex",
+   "item": 220353,
+   "quest": 81956,
+   "icon": "inv_misc_book_04",
+   "set": 45,
+   "locs": [
+    {
+     "uiMap": 1419,
+     "x": 55.3,
+     "y": 32.2,
+     "place": "Blasted Lands"
+    }
+   ]
+  },
+  {
+   "name": "Sanguine Sorcery",
+   "item": 220345,
+   "quest": 81947,
+   "icon": "inv_misc_book_06",
+   "set": 45,
+   "locs": [
+    {
+     "uiMap": 1435,
+     "x": 70.0,
+     "y": 51.0,
+     "place": "On top of the Temple of Atal'Hakkar"
+    }
+   ]
+  },
+  {
+   "name": "Legends of the Tidesages",
+   "item": 220346,
+   "quest": 81949,
+   "icon": "inv_scroll_05",
+   "set": 45,
+   "locs": [
+    {
+     "uiMap": 1446,
+     "x": 72.6,
+     "y": 47.8,
+     "place": "Pirate camp, bookshelf in the middle building"
+    }
+   ]
+  },
+  {
+   "name": "Everyday Etiquette",
+   "item": 220348,
+   "quest": 81952,
+   "icon": "inv_misc_book_08",
+   "set": 45,
+   "locs": [
+    {
+     "uiMap": 1447,
+     "x": 20.7,
+     "y": 62.0,
+     "place": "Haldarr Encampment, on a crate beside the hut"
+    }
+   ]
+  },
+  {
+   "name": "Magma or Lava?",
+   "item": 228133,
+   "quest": 84396,
+   "icon": "inv_misc_book_10",
+   "set": 60,
+   "locs": [
+    {
+     "uiMap": 1428,
+     "x": 29.0,
+     "y": 28.9,
+     "place": "Inside Blackrock Mountain, platform before the Blackrock Depths entrance (not in the instance)"
+    }
+   ]
+  },
+  {
+   "name": "The Knight and the Lady",
+   "item": 228138,
+   "quest": 84400,
+   "icon": "inv_misc_book_04",
+   "set": 60,
+   "locs": [
+    {
+     "uiMap": 1423,
+     "x": 47.3,
+     "y": 42.3,
+     "place": "Eastern Plaguelands"
+    }
+   ]
+  },
+  {
+   "name": "Scourge: Undead Menace or Misunderstood?",
+   "item": 228140,
+   "quest": 84401,
+   "icon": "inv_misc_book_01",
+   "set": 60,
+   "locs": [
+    {
+     "uiMap": 1423,
+     "x": 26.5,
+     "y": 15.0,
+     "place": "Table before the Stratholme bridge (outside the instance)"
+    }
+   ]
+  },
+  {
+   "name": "A Study of the Light",
+   "item": 228135,
+   "quest": 84398,
+   "icon": "inv_misc_book_13",
+   "set": 60,
+   "locs": [
+    {
+     "uiMap": 1423,
+     "x": 71.8,
+     "y": 48.2,
+     "place": "Inside Light's Hope Chapel"
+    }
+   ]
+  },
+  {
+   "name": "Undead Potatoes",
+   "item": 228132,
+   "quest": 84395,
+   "icon": "inv_misc_book_09",
+   "set": 60,
+   "locs": [
+    {
+     "uiMap": 1422,
+     "x": 38.3,
+     "y": 54.6,
+     "place": "Felstone Field, upstairs in the farmhouse"
+    }
+   ]
+  },
+  {
+   "name": "Necromancy 101",
+   "item": 228141,
+   "quest": 84402,
+   "icon": "inv_misc_book_06",
+   "set": 60,
+   "locs": [
+    {
+     "uiMap": 1422,
+     "x": 69.4,
+     "y": 72.8,
+     "place": "Caer Darrow, top of the Scholomance building (outside the instance)"
+    }
+   ]
+  },
+  {
+   "name": "Ka-Boom!",
+   "item": 228136,
+   "quest": 84399,
+   "icon": "inv_misc_book_11",
+   "set": 60,
+   "locs": [
+    {
+     "uiMap": 1452,
+     "x": 60.7,
+     "y": 37.7,
+     "place": "Everlook alchemy building, shelf behind the vendor"
+    }
+   ]
+  },
+  {
+   "name": "Northern Kalimdor - A Comprehensive Guide",
+   "item": 228134,
+   "quest": 84397,
+   "icon": "inv_misc_book_03",
+   "set": 60,
+   "locs": [
+    {
+     "uiMap": 1448,
+     "x": 65.2,
+     "y": 3.3,
+     "place": "Timbermaw Hold tunnel between Felwood and Winterspring"
+    }
+   ]
+  }
+ ]
+}

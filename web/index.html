@@ -25,14 +25,14 @@
     border:1px solid #3a3d44; border-radius:6px; padding:5px 10px; cursor:pointer; }
   #controls button:hover { background:#2a2d33; }
   #controls button.on { border-color:var(--accent); color:var(--accent); }
-  #tfpanel { position:absolute; top:44px; right:8px; background:rgba(20,22,26,.95); border:1px solid #3a3d44;
+  .panel { position:absolute; top:44px; right:8px; background:rgba(20,22,26,.95); border:1px solid #3a3d44;
     border-radius:8px; padding:8px 10px; display:none; min-width:210px; font-size:14px; }
-  #tfpanel.open { display:block; }
-  #tfpanel label { display:flex; align-items:center; gap:8px; padding:3px 0; cursor:pointer; white-space:nowrap; }
-  #tfpanel .ico { width:20px; height:20px; image-rendering:auto; }
-  #tfpanel .note { color:var(--muted); font-size:12px; margin-top:6px; max-width:220px; white-space:normal; }
-  #tfpanel .row { display:flex; gap:10px; margin-top:6px; font-size:12px; }
-  #tfpanel .row a { color:var(--accent); cursor:pointer; }
+  .panel.open { display:block; }
+  .panel label { display:flex; align-items:center; gap:8px; padding:3px 0; cursor:pointer; white-space:nowrap; }
+  .panel .ico { width:20px; height:20px; image-rendering:auto; }
+  .panel .note { color:var(--muted); font-size:12px; margin-top:6px; max-width:220px; white-space:normal; }
+  .panel .row { display:flex; gap:10px; margin-top:6px; font-size:12px; }
+  .panel .row a { color:var(--accent); cursor:pointer; }
   #hint { position:absolute; left:10px; bottom:8px; font-size:12px; color:rgba(232,230,225,.55);
     pointer-events:none; text-shadow:0 1px 2px #000; }
   #tip { position:absolute; pointer-events:none; background:rgba(0,0,0,.85); color:#fff; font-size:13px;
@@ -73,11 +73,13 @@
     <div id="controls">
       <button id="follow" class="on" title="Keep the map centred on you">◎ Follow me</button>
       <button id="tfbtn" title="Show vendors, trainers, flight masters…">Townsfolk ▾</button>
+      <button id="bkbtn" title="Show the library books">Books ▾</button>
       <button id="caves" class="on" title="Show cave maps when zoomed in">Caves</button>
       <button data-plane="1">Kalimdor</button>
       <button data-plane="0">Eastern Kingdoms</button>
     </div>
-    <div id="tfpanel"></div>
+    <div id="tfpanel" class="panel"></div>
+    <div id="bkpanel" class="panel"></div>
     <div id="hint">Scroll to zoom · drag to pan · double-click to zoom in</div>
     <div id="tip"></div>
   </div>
@@ -442,6 +444,76 @@ function drawTownsfolk() {
 }
 
 // ---------------------------------------------------------------------------
+// Library books (the "Books on map (Forever)" addon's data, served by /books)
+// ---------------------------------------------------------------------------
+const BOOK_SIZE = 22;
+const SET_NAMES = { 20: "First set (level 20)", 35: "Level 35 set", 45: "Level 45 set", 60: "Level 60 set" };
+let BK = { books: [], status: "loading" };
+let bkOpt = { show: true, hideCollected: false };
+try { bkOpt = { ...bkOpt, ...JSON.parse(localStorage.getItem("mapview.books") || "{}") }; } catch {}
+
+function renderBkPanel() {
+  const n = st => BK.books.filter(b => b.state === st).length;
+  const note = BK.status !== "ok" ? esc(BK.status || "")
+    : `${n("done")} of ${BK.books.length} handed in${n("held") ? `, ${n("held")} in your bags or bank` : ""}.`;
+  $("bkpanel").innerHTML =
+    `<label><input type="checkbox" data-o="show" ${bkOpt.show ? "checked" : ""}>` +
+    `<img class="ico" src="/iconname/inv_misc_book_12" alt="">Show library books</label>` +
+    `<label><input type="checkbox" data-o="hideCollected" ${bkOpt.hideCollected ? "checked" : ""}>Hide handed-in books</label>` +
+    `<div class="note">${note}</div>`;
+}
+$("bkpanel").addEventListener("change", e => {
+  const o = e.target.dataset.o; if (!o) return;
+  bkOpt[o] = e.target.checked;
+  try { localStorage.setItem("mapview.books", JSON.stringify(bkOpt)); } catch {}
+  $("bkbtn").classList.toggle("on", bkOpt.show); requestDraw();
+});
+$("bkbtn").onclick = () => { $("tfpanel").classList.remove("open"); $("bkpanel").classList.toggle("open"); renderBkPanel(); };
+$("tfbtn").addEventListener("click", () => $("bkpanel").classList.remove("open"));
+$("bkbtn").classList.toggle("on", bkOpt.show);
+
+async function loadBooks() {
+  try { BK = await (await fetch("/books", { cache: "no-store" })).json(); } catch { BK = { books: [], status: "server error" }; }
+  if ($("bkpanel").classList.contains("open")) renderBkPanel();
+  requestDraw();
+}
+
+function drawBooks() {
+  if (!bkOpt.show) return;
+  const s = BOOK_SIZE, h = s / 2, spots = new Map();
+  for (const b of BK.books) {
+    if (b.state === "done" && bkOpt.hideCollected) continue;
+    for (const l of b.locs) {
+      if (l.map !== view.plane) continue;
+      const [X, Y] = toScreen(l.x, l.y);
+      if (X < -s * 3 || Y < -s || X > W + s * 3 || Y > H + s) continue;
+      const k = `${Math.round(X / 6)},${Math.round(Y / 6)}`;   // books sharing a spot sit side by side
+      if (!spots.has(k)) spots.set(k, []);
+      spots.get(k).push([b, l, X, Y]);
+    }
+  }
+  for (const group of spots.values()) group.forEach(([b, l, X0, Y], i) => {
+    const X = X0 + (i - (group.length - 1) / 2) * (s + 6);
+    const img = getImage(`/iconname/${b.icon}`, false);
+    const done = b.state === "done", held = b.state === "held";
+    ctx.globalAlpha = done ? 0.45 : 1;
+    ctx.fillStyle = "#000"; ctx.fillRect(X - h - 2, Y - h - 2, s + 4, s + 4);
+    if (img) ctx.drawImage(img, X - h, Y - h, s, s);
+    ctx.strokeStyle = done ? "#57ab5a" : held ? "#4cc9f0" : "#c9a227";
+    ctx.lineWidth = 2; ctx.strokeRect(X - h - 1, Y - h - 1, s + 2, s + 2);
+    ctx.globalAlpha = 1;
+    if (done || held) {
+      const mark = done ? "✓" : "●";
+      ctx.font = `700 ${done ? 14 : 10}px system-ui`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.lineWidth = 3; ctx.strokeStyle = "#000"; ctx.strokeText(mark, X + h, Y - h);
+      ctx.fillStyle = done ? "#57ab5a" : "#4cc9f0"; ctx.fillText(mark, X + h, Y - h);
+    }
+    const st = done ? " · handed in" : held ? " · in your bags, hand it in" : "";
+    hits.push([X, Y, `📖 ${b.name} — ${l.place}, ${l.zone} (${l.coords}) · ${SET_NAMES[b.set] || `Level ${b.set}`}${st}`]);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Quest markers (Wowhead data via /questmap), drawn for every zone on the plane
 // ---------------------------------------------------------------------------
 const COLORS = ["#4cc9f0", "#f72585", "#b5e48c", "#ff9f1c", "#c77dff", "#2ec4b6", "#ffd166", "#ef476f"];
@@ -500,6 +572,7 @@ function drawQuestAreas() {
 
 function drawQuestMarkers() {
   drawTownsfolk();
+  drawBooks();
   drawQuestAreas();
   for (const q of curQuests) {
     const d = qpoints.get(q.id);
@@ -576,8 +649,9 @@ function renderQuests() {
 ready.then(() => {
   setInterval(questTick, 500);
   setInterval(tick, 100);
-  questTick(); tick(); loadTownsfolk();
+  questTick(); tick(); loadTownsfolk(); loadBooks();
   setInterval(loadTownsfolk, 20000);   // picks up a new export after a /reload
+  setInterval(loadBooks, 3000);   // picks up a new export after a /reload
 });
 </script>
 </body>

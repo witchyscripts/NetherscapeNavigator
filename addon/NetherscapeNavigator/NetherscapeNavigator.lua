@@ -3,7 +3,8 @@
 -- that strip and serves a live web page. Display-only: nothing is ever sent
 -- back to WoW.
 --
--- Strip layout (each block BLOCK x BLOCK physical pixels, one row):
+-- Strip layout (each block BLOCK x BLOCK physical pixels, one row; BLOCK is 1, 2 or 4,
+-- set with /nav size, and the reader measures it from the marker):
 --   block 0 = magenta marker, block 1 = green marker
 --   blocks 2..9    = position payload (11 bytes)
 --   blocks 10..25  = calibration greys (n*17, n = 0..15) so the reader can undo
@@ -15,9 +16,15 @@
 --                   [10] flags [11] checksum
 -- Chunk payload:    [1] content version [2] chunk index [3] chunk count
 --                   [4,5] data length [6..] data, last 2 bytes = 16-bit sum
+-- To keep the strip calm, the position blocks only change when you move, and the chunk
+-- blocks are switched off once the text has been sent a few times (it is re-sent when it
+-- changes, and briefly every RESEND seconds in case the reader started late).
 
-local BLOCK = 4
+local BLOCK = 2                                -- default; NetherscapeNavigatorDB.blockSize overrides
+local OFFSET_X = 8                             -- keep clear of a rounded window corner
 local INTERVAL = 0.1
+local ROUNDS = 3                               -- full sends after each change
+local RESEND = 15
 local POS_BYTES = 11
 local POS_BLOCKS = 8
 local NUM_CAL = 16
@@ -33,14 +40,10 @@ local frame = CreateFrame("Frame", "NetherscapeNavigatorStrip", UIParent)
 frame:SetFrameStrata("TOOLTIP")
 frame:SetFrameLevel(10000)
 frame:SetIgnoreParentScale(true)
-frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
-frame:SetSize(TOTAL_BLOCKS * BLOCK, BLOCK)
 
 local blocks = {}
 for i = 0, TOTAL_BLOCKS - 1 do
     local t = frame:CreateTexture(nil, "OVERLAY")
-    t:SetSize(BLOCK, BLOCK)
-    t:SetPoint("TOPLEFT", frame, "TOPLEFT", i * BLOCK, 0)
     t:SetColorTexture(0, 0, 0, 1)
     if t.SetSnapToPixelGrid then
         t:SetSnapToPixelGrid(false)
@@ -53,6 +56,29 @@ blocks[1]:SetColorTexture(0, 1, 0, 1)
 for n = 0, NUM_CAL - 1 do
     local v = n * 17 / 255
     blocks[CAL_START + n]:SetColorTexture(v, v, v, 1)
+end
+
+local function Layout()
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", OFFSET_X, 0)
+    frame:SetSize(TOTAL_BLOCKS * BLOCK, BLOCK)
+    for i = 0, TOTAL_BLOCKS - 1 do
+        blocks[i]:SetSize(BLOCK, BLOCK)
+        blocks[i]:ClearAllPoints()
+        blocks[i]:SetPoint("TOPLEFT", frame, "TOPLEFT", i * BLOCK, 0)
+    end
+end
+
+local chunkShown = true
+local function ShowChunkBlocks(on)
+    if on == chunkShown then return end
+    chunkShown = on
+    for i = CHUNK_START, TOTAL_BLOCKS - 1 do blocks[i]:SetShown(on) end
+end
+
+local function SetBlockSize(n)
+    BLOCK = (n == 1 or n == 4) and n or 2
+    Layout()
 end
 
 -- Make one UI unit equal one physical pixel so blocks land on exact pixels.
@@ -87,10 +113,9 @@ end
 -- Position
 ------------------------------------------------------------------------------
 local seq = 0
-local pos = {}
+local pos, lastPos = {}, ""
 
 local function EncodePosition()
-    seq = (seq + 1) % 256
     local mapID = C_Map.GetBestMapForUnit("player") or 0
     local x, y, flags = 0, 0, 0
     if mapID > 0 then
@@ -113,12 +138,16 @@ local function EncodePosition()
         pos[i] = math.floor(v / 256)
         pos[i + 1] = v % 256
     end
-    pos[1] = seq
     put16(2, mapID)
     put16(4, x * 65535)
     put16(6, y * 65535)
     put16(8, facing / (2 * math.pi) * 65535)
     pos[10] = flags
+    local key = table.concat(pos, ",", 2, 10)
+    if key == lastPos then return end          -- unchanged: leave the blocks as they are
+    lastPos = key
+    seq = (seq + 1) % 256
+    pos[1] = seq
     local sum = 0
     for i = 1, 10 do sum = sum + pos[i] end
     pos[11] = (sum + 0xA5) % 256
@@ -131,8 +160,10 @@ end
 -- Quest record:  Q \31 questID \31 level \31 title \31 state(C/F/-) \31 tracked(1/0) \31 header \31 objectives
 --                 \31 areas ("uiMapID:x:y;..." -- the game's quest area centres, C_QuestLog.GetQuestsOnMap)
 -- Objective:     done(1/0) .. text
+-- Books record:  B \31 turned-in questIDs ("1,2,...") \31 held itemIDs (bags or bank)
 ------------------------------------------------------------------------------
 local RS, FS, OS = "\30", "\31", "\29"
+local _, ns = ...
 
 local function clean(s)
     return (tostring(s or ""):gsub("[%c]", " "))
@@ -184,8 +215,25 @@ local function QuestAreas()
     return out
 end
 
+-- Which library books (Books.lua) this character has handed in, or is carrying
+local function BooksRecord()
+    local isDone = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted or IsQuestFlaggedCompleted
+    local done, held = {}, {}
+    for _, b in ipairs(ns.BOOKS or {}) do
+        local item, quest = b[1], b[2]
+        if isDone and isDone(quest) then
+            done[#done + 1] = quest
+        elseif GetItemCount and (GetItemCount(item, true) or 0) > 0 then
+            held[#held + 1] = item
+        end
+    end
+    return table.concat({ "B", table.concat(done, ","), table.concat(held, ",") }, FS)
+end
+
 local function BuildQuestText()
     local recs = {}
+    local okBooks, books = pcall(BooksRecord)
+    if okBooks then recs[1] = books end
     local okAreas, areas = pcall(QuestAreas)
     if not okAreas then areas = {} end
     local header = ""
@@ -227,6 +275,7 @@ end
 -- Chunked transmission of the text
 ------------------------------------------------------------------------------
 local text, version, chunkIndex, numChunks = nil, math.random(0, 255), 0, 1
+local sendsLeft, sinceSend = 0, 0
 local questDirty = true
 local chunk = {}
 
@@ -239,11 +288,21 @@ local function RefreshQuests()
         version = (version + 1) % 256
         numChunks = math.max(1, math.ceil(#text / CHUNK_DATA))
         chunkIndex = 0
+        sendsLeft = numChunks * ROUNDS
     end
 end
 
-local function EncodeChunk()
+local function EncodeChunk(dt)
     if not text then return end -- quest log not read yet
+    sinceSend = sinceSend + dt
+    if sendsLeft <= 0 then
+        if sinceSend < RESEND then return end
+        sendsLeft = numChunks                  -- periodic single round
+    end
+    ShowChunkBlocks(true)
+    sendsLeft = sendsLeft - 1
+    sinceSend = 0
+    if sendsLeft == 0 then C_Timer.After(INTERVAL * 1.5, function() if sendsLeft == 0 then ShowChunkBlocks(false) end end) end
     local startByte = chunkIndex * CHUNK_DATA + 1
     local part = text:sub(startByte, startByte + CHUNK_DATA - 1)
     local n = #part
@@ -277,21 +336,25 @@ frame:SetScript("OnUpdate", function(_, dt)
             RefreshQuests()
         end
         EncodePosition()
-        EncodeChunk()
+        EncodeChunk(INTERVAL)
     end
 end)
 
 for _, ev in ipairs({ "PLAYER_ENTERING_WORLD", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED",
     "QUEST_LOG_UPDATE", "UNIT_QUEST_LOG_CHANGED", "QUEST_WATCH_LIST_CHANGED", "QUEST_WATCH_UPDATE",
-    "ZONE_CHANGED_NEW_AREA", "QUEST_POI_UPDATE" }) do
+    "ZONE_CHANGED_NEW_AREA", "QUEST_POI_UPDATE", "QUEST_TURNED_IN", "BAG_UPDATE_DELAYED" }) do
     pcall(frame.RegisterEvent, frame, ev) -- some events may not exist in this client
 end
 frame:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_ENTERING_WORLD" or event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
+        if event == "PLAYER_ENTERING_WORLD" and NetherscapeNavigatorDB then
+            SetBlockSize(NetherscapeNavigatorDB.blockSize)   -- saved variables are loaded by now
+        end
         UpdateScale()
     end
     questDirty = true
 end)
+Layout()
 UpdateScale()
 
 ------------------------------------------------------------------------------
@@ -429,6 +492,14 @@ end)
 SLASH_NETHERSCAPE1 = "/netherscape"
 SLASH_NETHERSCAPE2 = "/nav"
 SlashCmdList.NETHERSCAPE = function(msg)
+    local size = msg:match("^size%s+(%d)$")
+    if size then
+        NetherscapeNavigatorDB = NetherscapeNavigatorDB or {}
+        NetherscapeNavigatorDB.blockSize = tonumber(size)
+        SetBlockSize(tonumber(size))
+        print("|cff7b5cffNetherscape Navigator|r: strip blocks are now " .. BLOCK .. " px.")
+        return
+    end
     if msg == "export" then
         if ExportTownsfolk(true) == false then print("|cff7b5cffNetherscape Navigator|r: Questie's database isn't available.") end
         return

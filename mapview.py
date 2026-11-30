@@ -21,7 +21,7 @@ PORT = int(os.environ.get("MAPVIEW_PORT", "8777"))
 CACHE = os.path.expanduser("~/.cache/wow-mapview")
 SCAN_W, SCAN_H = 940, 40          # captured area (strip is ~872px wide)
 MARKER_MAX_X = 200                # marker search only looks this far right
-BLOCK = 4
+BLOCK = 2                         # block size in pixels: measured from the marker (1, 2 or 4)
 NUM_BYTES = 11
 NUM_DATA_BLOCKS = 8
 NUM_CAL = 16
@@ -66,17 +66,25 @@ def near(c, ref, tol=40):
 
 
 def find_marker(data, w, h):
-    for y in range(h - BLOCK):
-        for x in range(min(MARKER_MAX_X, w - 2 * BLOCK)):
-            if near(px(data, w, x, y), (255, 0, 255)) and near(px(data, w, x + BLOCK, y), (0, 255, 0)):
-                # The magenta block can be clipped by the window's rounded corner,
-                # so anchor on the green block's top-left edge instead.
-                gx = x + 1
-                while not near(px(data, w, gx, y), (0, 255, 0)):
-                    gx += 1
-                gy = y
-                while gy > 0 and near(px(data, w, gx + 1, gy - 1), (0, 255, 0)):
+    global BLOCK
+    green = lambda x, y: 0 <= x < w and 0 <= y < h and near(px(data, w, x, y), (0, 255, 0))
+    for y in range(h - 1):
+        for x in range(min(MARKER_MAX_X, w - 2)):
+            if near(px(data, w, x, y), (255, 0, 255)) and green(x + 1, y):
+                # Anchor on the green block (the magenta one can be clipped by a rounded
+                # window corner) and measure its size: the strip may use 1, 2 or 4 px blocks.
+                gx, gy = x + 1, y
+                while gy > 0 and green(gx, gy - 1):
                     gy -= 1
+                wd = ht = 0
+                while green(gx + wd, gy):
+                    wd += 1
+                while green(gx, gy + ht):
+                    ht += 1
+                size = min(wd, ht)
+                if size not in (1, 2, 4):
+                    continue
+                BLOCK = size
                 return gx - BLOCK, gy
     return None
 
@@ -189,6 +197,8 @@ def read_chunk(data, w, mx, my, cal):
         with lock:
             quests.update(version=version, quests=parsed["list"] if parsed else [],
                           explored=parsed["explored"] if parsed else {}, error=err, t=time.time())
+            if parsed and parsed["books"] is not None:
+                quests["books"] = parsed["books"]
 
 
 def parse_quests(text):
@@ -196,8 +206,13 @@ def parse_quests(text):
         return None, text[2:]
     out = []
     explored = {}
+    books = None
     for rec in filter(None, text.split("\x1e")):
         f = rec.split("\x1f")
+        if f[0] == "B" and len(f) == 3:
+            ids = lambda v: [int(x) for x in v.split(",") if x.isdigit()]
+            books = {"done": ids(f[1]), "held": ids(f[2])}
+            continue
         if len(f) == 3 and f[0] == "X":
             explored[f[1]] = [int(v) for v in f[2].split(",") if v.isdigit()]
             continue
@@ -209,7 +224,7 @@ def parse_quests(text):
                     "tracked": f[5] == "1", "header": f[6], "objectives": objs,
                     "areas": [{"map": int(m), "x": float(x), "y": float(y)}
                               for m, x, y in (a.split(":") for a in (f[8] if len(f) > 8 else "").split(";") if a.count(":") == 2)]})
-    return {"list": out, "explored": explored}, None
+    return {"list": out, "explored": explored, "books": books}, None
 
 
 # WoW Forever's folder (the one holding WTF/ and Interface/). Set NETHERSCAPE_WOW_DIR if yours differs.
@@ -282,6 +297,52 @@ def townsfolk():
     data = {"faction": d.get("faction"), "class": d.get("class"), "npcs": npcs, "status": "ok"}
     _townsfolk.update(mtime=mtime, data=data)
     return data
+
+
+# ---------------------------------------------------------------------------
+# Library books: locations from books.json; which ones this character has handed in or
+# is carrying comes live from the addon's "B" record.
+# ---------------------------------------------------------------------------
+with open(os.path.join(HERE, "books.json"), encoding="utf-8") as f:
+    BOOKS = json.load(f)["books"]
+for _b in BOOKS:
+    for _l in _b["locs"]:
+        _z = ZONES[str(_l["uiMap"])]
+        _r = _z["rect"]
+        _l.update(map=_z["map"], zone=_z["name"], coords=f"{_l['x']:.1f}, {_l['y']:.1f}",
+                  x=round(_r[0] + _l["x"] / 100 * (_r[2] - _r[0]), 1),
+                  y=round(_r[1] + _l["y"] / 100 * (_r[3] - _r[1]), 1))
+ICON_URL = "https://wow.zamimg.com/images/wow/icons/large/{}.jpg"
+
+
+def books():
+    with lock:
+        live = quests.get("books")
+    done, held = (set(live["done"]), set(live["held"])) if live else (set(), set())
+    out = []
+    for b in BOOKS:
+        b = dict(b)
+        b["state"] = None if live is None else ("done" if b["quest"] in done
+                                               else "held" if b["item"] in held else "missing")
+        out.append(b)
+    return {"books": out, "status": "ok" if live is not None else "waiting for the game"}
+
+
+def named_icon(name):
+    """An item icon by its texture name (inv_misc_book_12), from Wowhead's icon CDN, cached."""
+    d = os.path.join(CACHE, "icons")
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, f"{name}.jpg")
+    with _lock_for(("icon", name)):
+        if not os.path.exists(path):
+            with urllib.request.urlopen(urllib.request.Request(ICON_URL.format(name), headers=UA), timeout=20) as r:
+                data = r.read()
+            tmp = f"{path}.{threading.get_ident()}.tmp"
+            with open(tmp, "wb") as f:
+                f.write(data)
+            os.replace(tmp, path)
+    with open(path, "rb") as f:
+        return f.read()
 
 
 def set_state(d):
@@ -571,6 +632,16 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, "application/json", body)
             except Exception as e:
                 self.send(500, "text/plain", str(e).encode())
+        elif p == "/books":
+            try:
+                self.send(200, "application/json", json.dumps(books()).encode())
+            except Exception as e:
+                self.send(500, "text/plain", str(e).encode())
+        elif re.fullmatch(r"/iconname/[a-z0-9_]+", p):
+            try:
+                self.send(200, "image/jpeg", named_icon(p[10:]), cache=True)
+            except Exception as e:
+                self.send(502, "text/plain", str(e).encode())
         elif p == "/quests":
             with lock:
                 body = json.dumps(quests).encode()

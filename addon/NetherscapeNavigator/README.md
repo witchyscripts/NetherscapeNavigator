@@ -8,6 +8,7 @@ On its own this addon does nothing useful. See the full README, install steps an
 companion app at https://github.com/witchyscripts/NetherscapeNavigator
 
 - `/netherscape` or `/nav`: hide or show the strip
+- `/nav size 1|2|4`: square size in pixels (default 2)
 - `/nav export`: rebuild the townsfolk list (then `/reload`)
 
 MIT © witchyscripts. Not affiliated with Blizzard Entertainment.

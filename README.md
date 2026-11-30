@@ -29,6 +29,8 @@ By [witchyscripts](https://github.com/witchyscripts).
 - **Townsfolk** toggles: flight masters, innkeepers, your class trainers, profession
   trainers, vendors, repair, bankers, auctioneers, stable masters, battlemasters and
   spirit healers, using the in-game icons and filtered to your faction.
+- **Library books**: all 38 WoW Forever library book locations. Books your character
+  has handed in are ticked off and books in your bags or bank are marked, live as you play.
 - **A tray icon** showing whether the map is live, with open/restart actions.
 
 Controls: scroll to zoom, drag to pan, double-click to zoom in. **◎ Follow me** keeps
@@ -39,11 +41,13 @@ you centred. **Kalimdor / Eastern Kingdoms** jump to a whole continent.
 WoW addons can't send data out of the game, so Netherscape Navigator reads it off the
 screen:
 
-1. **The addon** draws a thin strip of coloured squares (about 870×4 pixels) along the
+1. **The addon** draws a hairline of coloured squares (2 pixels tall) along the
    top-left edge of the WoW window. The colours encode your position, facing,
-   combat/dead state and quest log. The quest log is sent in pieces that cycle 10 times
-   a second. 16 grey reference squares let the reader correct for gamma, brightness
-   and contrast settings.
+   combat/dead state, quest log and library books. 16 grey reference squares let the
+   reader correct for gamma, brightness and contrast settings. To keep it calm, the
+   squares only change when you move, and the quest log part (about 440 pixels long)
+   only appears for a few seconds after something changes, plus a brief refresh every
+   15 seconds. The rest of the time the strip is about 50 pixels long.
 2. **`mapview.py`** finds the WoW window, screenshots just that strip about 15 times a
    second, decodes it, and serves the web page at `http://127.0.0.1:8777/`.
 3. **Townsfolk** don't change, so they don't go through the strip. After login the
@@ -102,6 +106,8 @@ server is running.
 
 - `/netherscape` or `/nav`: hide or show the strip. The map stops updating while it's
   hidden, and also while the UI is hidden with Alt+Z.
+- `/nav size 1`, `2` or `4`: the strip's square size in pixels (default 2). Use 4 if
+  the map has trouble reading it, 1 for the least visible strip.
 - `/nav export`: rebuild the townsfolk list, then `/reload` to save it. This happens
   automatically when your class, faction or Questie version changes.
 - Keep the top-left corner of the screen clear of other addons' frames.
@@ -128,6 +134,9 @@ If the page says...
 | Quest objective and turn-in locations | [Wowhead](https://www.wowhead.com) quest, item, NPC and object pages | Downloaded at run time, cached 2 weeks |
 | Position, quest log, quest areas | The game, through the addon's strip | Live |
 | Townsfolk | Questie's NPC database, through the addon's saved variables | `WTF/.../SavedVariables/NetherscapeNavigator.lua` |
+| Library book locations | Compiled from [foreverchanges.pro](https://foreverchanges.pro/library-books) and [Zockify](https://www.zockify.com/forever/library-books/); IDs from Wowhead | `books.json` (run `tools/build_books.py` after editing) |
+| Which books you have | The game (turn-in quests completed, items held), through the addon's strip | Live |
+| Book icons | Wowhead's icon CDN | Downloaded at run time, cached |
 
 No Blizzard artwork is included in this repository. See
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
@@ -144,12 +153,16 @@ No Blizzard artwork is included in this repository. See
 - `tools/build_data.py`: rebuilds `zones.json` and `minimap.json` (needs OpenMap
   installed). Rerun it after a game patch or OpenMap update.
 - `tools/prewarm.py`: downloads all map art into the cache.
+- `books.json`: library book names, IDs and locations.
+- `tools/build_books.py`: regenerates the addon's `Books.lua` from `books.json`.
 
 ## Credits
 
 - **OpenMap**: the seamless-map idea, plus the cave and minimap data tables (MIT).
 - [Questie](https://github.com/Questie/Questie): the NPC database behind townsfolk.
 - [Wowhead](https://www.wowhead.com): quest objective locations.
+- [foreverchanges.pro](https://foreverchanges.pro/library-books) and
+  [Zockify](https://www.zockify.com/forever/library-books/): library book location guides.
 - [wago.tools](https://wago.tools): access to the game's data tables and files.
 
 ## License
